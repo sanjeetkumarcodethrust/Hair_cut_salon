@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { useSelector } from "react-redux";
+import { useSelector, useDispatch } from "react-redux";
+import { logout } from "../features/auth/authSlice";
 import { MapPin, Briefcase, Clock, IndianRupee, Users, ChevronLeft, Loader2, Upload, X, LogIn } from "lucide-react";
 import api from "../services/api";
 import { ErrorState } from "../components/UIStates";
@@ -11,6 +12,7 @@ const Skeleton = ({ className }) => <div className={`animate-pulse rounded-2xl b
 export default function JobDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const dispatch = useDispatch();
   const { userInfo } = useSelector((state) => state.auth);
   const [job, setJob] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -39,7 +41,7 @@ export default function JobDetailPage() {
   }, [id]);
 
   const handleOpenApply = () => {
-    if (!userInfo) {
+    if (!userInfo?.token) {
       toast.error("Please log in to apply for job vacancies.");
       navigate("/login");
       return;
@@ -49,7 +51,7 @@ export default function JobDetailPage() {
 
   const handleApply = async (e) => {
     e.preventDefault();
-    if (!userInfo) {
+    if (!userInfo?.token) {
       toast.error("Please log in to submit your job application.");
       navigate("/login");
       return;
@@ -70,6 +72,7 @@ export default function JobDetailPage() {
       navigate("/my-applications");
     } catch (err) {
       if (err.response?.status === 401) {
+        dispatch(logout());
         toast.error("Your session has expired. Please log in again.");
         navigate("/login");
       } else {
@@ -151,8 +154,8 @@ export default function JobDetailPage() {
               onClick={handleOpenApply}
               className="mt-8 w-full rounded-xl bg-slate-900 py-3.5 text-sm font-semibold text-white hover:bg-slate-700 transition flex items-center justify-center gap-2 shadow-sm"
             >
-              {!userInfo ? <LogIn className="w-4 h-4 text-amber-400" /> : null}
-              {userInfo ? "Apply for this Position" : "Log In to Apply for this Position"}
+              {!userInfo?.token ? <LogIn className="w-4 h-4 text-amber-400" /> : null}
+              {userInfo?.token ? "Apply for this Position" : "Log In to Apply for this Position"}
             </button>
           )}
 

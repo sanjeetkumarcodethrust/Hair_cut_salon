@@ -3262,12 +3262,7 @@ export const AdminDashboardPage = () => {
 
 
 export const ProfilePage = () => {
-  const userInfo = (() => {
-    try {
-      const raw = localStorage.getItem('userInfo');
-      return raw ? JSON.parse(raw) : null;
-    } catch { return null; }
-  })();
+  const { userInfo } = useSelector((state) => state.auth || {});
 
   const [newPassword, setNewPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -3463,36 +3458,67 @@ export const SettingsPage = () => (
 );
 
 export const NotificationsPage = () => {
+  const { userInfo } = useSelector((state) => state.auth || {});
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  const fetchNotifications = async () => {
-    try {
-      const res = await api.get('/notifications');
-      setNotifications(res.data.data || []);
-      
-      // mark as read
-      const unread = (res.data.data || []).filter(n => !n.readAt).map(n => n._id);
-      if (unread.length > 0) {
-        await api.put('/notifications/read', { notificationIds: unread });
-      }
-    } catch (error) {
-      console.error('Failed to fetch notifications', error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
+    if (!userInfo?.token) {
+      setNotifications([]);
+      setLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    let intervalId = null;
+
+    const fetchNotifications = async () => {
+      try {
+        const res = await api.get('/notifications');
+        if (cancelled) return;
+        const list = res.data.data || [];
+        setNotifications(list);
+
+        // mark as read
+        const unread = list.filter(n => !n.readAt).map(n => n._id);
+        if (unread.length > 0) {
+          await api.put('/notifications/read', { notificationIds: unread });
+        }
+      } catch (error) {
+        if (error?.response?.status === 401 && intervalId) {
+          clearInterval(intervalId);
+          intervalId = null;
+        }
+        console.error('Failed to fetch notifications', error);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+
     fetchNotifications();
-    const interval = setInterval(fetchNotifications, 10000); // Poll every 10 seconds for real-time feel
-    return () => clearInterval(interval);
-  }, []);
+    intervalId = setInterval(fetchNotifications, 10000); // Poll every 10 seconds for real-time feel
+    return () => {
+      cancelled = true;
+      if (intervalId) clearInterval(intervalId);
+    };
+  }, [userInfo]);
 
   return (
     <PageShell eyebrow="Notifications" title="Recent updates" description="Review appointment reminders, new offers, and job status changes.">
       <div className="space-y-4">
-        {loading && notifications.length === 0 ? (
+        {!userInfo?.token ? (
+          <div className={panelClasses}>
+            <div className="text-center py-6 space-y-3">
+              <p className="text-slate-600">Please sign in to view your notifications.</p>
+              <Link
+                to="/login"
+                className="inline-flex items-center rounded-full bg-slate-900 px-5 py-2 text-sm font-semibold text-white hover:bg-slate-700 transition"
+              >
+                Sign in
+              </Link>
+            </div>
+          </div>
+        ) : loading && notifications.length === 0 ? (
           <div className="flex justify-center p-8">
             <Loader2 className="w-8 h-8 animate-spin text-slate-400" />
           </div>

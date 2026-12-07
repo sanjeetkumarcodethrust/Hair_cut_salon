@@ -47,6 +47,7 @@ const CutMateLayout = () => {
   const { userInfo } = useSelector((state) => state.auth);
 
   const handleLogout = () => {
+    api.post('/auth/logout').catch(() => {});
     dispatch(logout());
   };
 
@@ -120,19 +121,35 @@ const CutMateLayout = () => {
   };
 
   useEffect(() => {
-    if (!userInfo) return;
+    if (!userInfo?.token) {
+      setUnreadCount(0);
+      return;
+    }
+
+    let cancelled = false;
+    let intervalId = null;
+
     const fetchUnread = async () => {
       try {
         const res = await api.get('/notifications');
-        const count = (res.data.data || []).filter((n) => !n.readAt).length;
-        setUnreadCount(count);
-      } catch {
-        // ignore errors silently
+        if (!cancelled) {
+          const count = (res.data.data || []).filter((n) => !n.readAt).length;
+          setUnreadCount(count);
+        }
+      } catch (err) {
+        if (err?.response?.status === 401 && intervalId) {
+          clearInterval(intervalId);
+          intervalId = null;
+        }
       }
     };
+
     fetchUnread();
-    const interval = setInterval(fetchUnread, 15000);
-    return () => clearInterval(interval);
+    intervalId = setInterval(fetchUnread, 15000);
+    return () => {
+      cancelled = true;
+      if (intervalId) clearInterval(intervalId);
+    };
   }, [userInfo]);
 
   const navItems = [

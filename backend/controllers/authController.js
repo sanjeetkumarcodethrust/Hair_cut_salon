@@ -1,5 +1,5 @@
 import User from '../models/User.js';
-import generateToken from '../utils/generateToken.js';
+import generateToken, { getCookieOptions } from '../utils/generateToken.js';
 import { validatePassword } from '../utils/passwordValidator.js';
 import jwt from 'jsonwebtoken';
 import env from '../config/env.js';
@@ -47,7 +47,7 @@ export const registerUser = async (req, res) => {
     });
 
     if (user) {
-      const token = generateToken(res, user._id);
+      const { accessToken: token, refreshToken } = generateToken(res, user._id);
       res.status(201).json({
         success: true,
         _id: user._id,
@@ -56,6 +56,7 @@ export const registerUser = async (req, res) => {
         role: user.role,
         profileImage: user.profileImage,
         token,
+        refreshToken,
       });
     } else {
       res.status(400).json({ success: false, message: 'Invalid user data' });
@@ -82,7 +83,7 @@ export const loginUser = async (req, res) => {
     const user = await User.findOne({ email }).select('+password');
 
     if (user && (await user.matchPassword(password))) {
-      const token = generateToken(res, user._id);
+      const { accessToken: token, refreshToken } = generateToken(res, user._id);
       res.json({
         success: true,
         _id: user._id,
@@ -91,6 +92,7 @@ export const loginUser = async (req, res) => {
         role: user.role,
         profileImage: user.profileImage,
         token,
+        refreshToken,
       });
     } else {
       res.status(401).json({ success: false, message: 'Invalid email or password' });
@@ -104,14 +106,12 @@ export const loginUser = async (req, res) => {
 // @route   POST /api/auth/logout
 // @access  Public
 export const logoutUser = (req, res) => {
-  res.cookie('jwt', '', {
-    httpOnly: true,
+  const clearOptions = {
+    ...getCookieOptions(undefined),
     expires: new Date(0),
-  });
-  res.cookie('jwtRefresh', '', {
-    httpOnly: true,
-    expires: new Date(0),
-  });
+  };
+  res.cookie('jwt', '', clearOptions);
+  res.cookie('jwtRefresh', '', clearOptions);
   res.status(200).json({ success: true, message: 'Logged out successfully' });
 };
 
@@ -185,7 +185,7 @@ export const updateUserProfile = async (req, res) => {
 // @route   POST /api/auth/refresh
 // @access  Public
 export const refreshAccessToken = async (req, res) => {
-  const refreshToken = req.cookies.jwtRefresh;
+  const refreshToken = req.cookies?.jwtRefresh || req.body?.refreshToken;
 
   if (!refreshToken) {
     return res.status(401).json({ success: false, message: 'Not authorized, no refresh token' });
@@ -199,19 +199,18 @@ export const refreshAccessToken = async (req, res) => {
       return res.status(401).json({ success: false, message: 'Not authorized, user not found' });
     }
 
-    // Generate a new access token
-    const accessToken = jwt.sign({ userId: user._id }, env.jwtSecret, {
-      expiresIn: env.accessTokenExpiresIn,
-    });
+    if (user.status === 'suspended') {
+      return res.status(403).json({ success: false, message: 'Your account has been suspended' });
+    }
 
-    res.cookie('jwt', accessToken, {
-      httpOnly: true,
-      secure: env.nodeEnv !== 'development',
-      sameSite: env.cookieSameSite,
-      maxAge: 15 * 60 * 1000,
-    });
+    const { accessToken, refreshToken: newRefreshToken } = generateToken(res, user._id);
 
-    res.status(200).json({ success: true, message: 'Access token refreshed successfully' });
+    res.status(200).json({
+      success: true,
+      token: accessToken,
+      refreshToken: newRefreshToken,
+      message: 'Access token refreshed successfully',
+    });
   } catch (error) {
     res.status(401).json({ success: false, message: 'Not authorized, token invalid or expired' });
   }

@@ -38,6 +38,7 @@ import { notFound, errorHandler } from './middlewares/errorMiddleware.js';
 import startReminderJob from './jobs/reminderJob.js';
 import { isDatabaseConnected } from './config/db.js';
 const app = express();
+app.set('trust proxy', 1);
 const httpServer = createServer(app);
 const normalizeOrigin = (value) => {
   if (!value) return '';

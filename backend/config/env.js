@@ -35,7 +35,7 @@ export const env = {
   jwtRefreshSecret: process.env.JWT_REFRESH_SECRET || process.env.JWT_SECRET || '',
   accessTokenExpiresIn: process.env.JWT_ACCESS_EXPIRES_IN || process.env.JWT_EXPIRE || '30d',
   refreshTokenExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '30d',
-  cookieSameSite: process.env.COOKIE_SAMESITE || 'strict',
+  cookieSameSite: process.env.COOKIE_SAMESITE || ((process.env.NODE_ENV || 'development') !== 'development' ? 'none' : 'lax'),
   appName: process.env.APP_NAME || 'Salon App',
   emailHost: process.env.EMAIL_HOST || '',
   emailPort: parseNumber(process.env.EMAIL_PORT, 587),
